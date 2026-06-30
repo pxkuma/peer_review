@@ -1,0 +1,48 @@
+{
+  "metadata": {
+    "input_docx": "test_synthetic.docx",
+    "total_errors": 4
+  },
+  "errors": [
+    {
+      "id": 1,
+      "paragraph_index": 0,
+      "quoted_text": "brown fox",
+      "context_before": "The quick",
+      "context_after": "jumps over",
+      "error_type": "Test",
+      "issue": "Tests mid-run split across runs 1-2",
+      "correction": "N/A"
+    },
+    {
+      "id": 2,
+      "paragraph_index": 1,
+      "quoted_text": "Signal",
+      "context_before": "processing uses",
+      "context_after": "analysis for",
+      "error_type": "Terminology",
+      "issue": "Tests disambiguation \u2014 should pick 2nd occurrence",
+      "correction": "Replace with 'signal'"
+    },
+    {
+      "id": 3,
+      "paragraph_index": 2,
+      "quoted_text": "Signal power",
+      "context_before": "alpha band",
+      "context_after": "and the",
+      "error_type": "Terminology",
+      "issue": "Tests context-based match near bold 'alpha'",
+      "correction": "Replace with 'signal power'"
+    },
+    {
+      "id": 4,
+      "paragraph_index": 2,
+      "quoted_text": "Signal power",
+      "context_before": "beta band",
+      "context_after": "were measured",
+      "error_type": "Terminology",
+      "issue": "Tests adjacency \u2014 2nd instance in same paragraph",
+      "correction": "Replace with 'signal power'"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+services:
+  peer-review:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      # Bind-mount the code repo into /app so edits are reflected immediately.
+      # Python packages are installed in site-packages (not /app), so they
+      # are NOT shadowed by this mount.
+      - .:/app
+      # Persist job temp files across hot-reloads (but not container restarts)
+      - peer_review_jobs:/tmp/peer_review_jobs
+    environment:
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
+
+volumes:
+  peer_review_jobs:

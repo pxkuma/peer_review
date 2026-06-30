@@ -1,0 +1,180 @@
+{
+  "metadata": {
+    "input_docx": "RESEARCH PAPER- SHITAL-1 (1).docx",
+    "model": "meta/llama-3.3-70b-instruct",
+    "total_errors": 17,
+    "total_paragraphs": 631
+  },
+  "errors": [
+    {
+      "id": 1,
+      "paragraph_index": 166,
+      "quoted_text": "For example, a P-wave can be modelled as a Gaussian pulse​",
+      "context_before": "For example, a P-wave can be modelled as a",
+      "context_after": "​ [P168] whose FT is",
+      "error_type": "Terminology",
+      "issue": "The term 'modelled' should be 'modeled' for consistency in American English.",
+      "correction": "Replace 'modelled' with 'modeled'."
+    },
+    {
+      "id": 2,
+      "paragraph_index": 187,
+      "quoted_text": "3.2 Mathematical expression for EEG spectral components",
+      "context_before": "–​ [P187] ",
+      "context_after": " [P189] A multichannel EEG signal",
+      "error_type": "Structural Duplication",
+      "issue": "The section numbering '3.2' is repeated and should be unique.",
+      "correction": "Ensure all section numbers are unique and properly ordered."
+    },
+    {
+      "id": 3,
+      "paragraph_index": 247,
+      "quoted_text": "The need for this study is further reinforced by the intrinsic non-stationarity and multicomponent nature of biomedical signals, which violates the assumptions of classical stationary Fourier analysis and demands high-resolution time–frequency techniques (Hosseini et al., 2017; Sandsten, 2013).",
+      "context_before": "The need for this study is further reinforced by the intrinsic non-stationarity and multicomponent nature of biomedical signals, which violates the assumptions of classical stationary Fourier analysis and demands high-resolution time–frequency techniques",
+      "context_after": " (Hosseini et al., 2017; Sandsten, 2013). ECG, EEG and EMG often exhibit transient bursts, frequency drifts and overlapping components,",
+      "error_type": "Unsupported Claim",
+      "issue": "The claim about violating assumptions of classical stationary Fourier analysis needs clearer explanation or reference.",
+      "correction": "Add a reference or a brief explanation to support the claim about the limitations of classical Fourier analysis."
+    },
+    {
+      "id": 4,
+      "paragraph_index": 286,
+      "quoted_text": "384-sample windows and 192-sample (50%) overlaps",
+      "context_before": "cyclic muscle contractions with",
+      "context_after": "demonstrates time-dependent MDF",
+      "error_type": "Terminology",
+      "issue": "The term 'overlaps' is not clearly defined in this context.",
+      "correction": "Define 'overlaps' or provide additional context to clarify its meaning."
+    },
+    {
+      "id": 5,
+      "paragraph_index": 294,
+      "quoted_text": "dramatic noise separation improvements",
+      "context_before": "Advanced preprocessing combining Fourier analysis with adaptive filtering achieves",
+      "context_after": "For ECG signals contaminated with Signal line interference",
+      "error_type": "Unsupported Claim",
+      "issue": "The claim of 'dramatic noise separation improvements' is not supported by quantitative evidence.",
+      "correction": "Provide quantitative data or references to support the claim of 'dramatic noise separation improvements'."
+    },
+    {
+      "id": 6,
+      "paragraph_index": 300,
+      "quoted_text": "0.5-2 Hz broadband elevation",
+      "context_before": "Baseline wander removal through high-pass filtering (identified through spectral analysis as",
+      "context_after": "achieves 15-25 dB attenuation of low-frequency drift",
+      "error_type": "Terminology",
+      "issue": "The term 'broadband elevation' is not standard in signal processing.",
+      "correction": "Use standard terminology, such as 'frequency range' or 'bandwidth', to describe the signal characteristics."
+    },
+    {
+      "id": 7,
+      "paragraph_index": 307,
+      "quoted_text": "normal QRS shows frequency peak ~30-40 Hz",
+      "context_before": "Frequency-domain QRS complex analysis reveals diagnostic features:",
+      "context_after": "left bundle branch block produces characteristic frequency shift toward higher frequencies",
+      "error_type": "Numbering Error",
+      "issue": "The frequency range for normal QRS is not precisely defined.",
+      "correction": "Provide a precise definition or reference for the normal QRS frequency range."
+    },
+    {
+      "id": 8,
+      "paragraph_index": 319,
+      "quoted_text": "STFT spectrogram clearly localizes onset to specific second",
+      "context_before": "Temporal localization loss: ECG during arrhythmia transition shows FFT averaging abnormal frequency components across entire recording, creating spectral blur lacking information about arrhythmia onset time—",
+      "context_after": "STFT spectrogram clearly localizes onset to specific second",
+      "error_type": "Terminology",
+      "issue": "The term 'specific second' is ambiguous.",
+      "correction": "Clarify the term 'specific second' or provide additional context to define its meaning."
+    },
+    {
+      "id": 9,
+      "paragraph_index": 510,
+      "quoted_text": "mathematically defined spectral measures (band powers, PSD, MNF/MDF)",
+      "context_before": "providing",
+      "context_after": "that capture",
+      "error_type": "Terminology",
+      "issue": "The acronym 'MNF/MDF' is not defined in the text.",
+      "correction": "Define 'MNF/MDF' or provide a reference to its definition."
+    },
+    {
+      "id": 10,
+      "paragraph_index": 512,
+      "quoted_text": "CTFT, DTFT, DFT, STFT, spectrograms",
+      "context_before": "The mathematical expressions derived for",
+      "context_after": "and associated indices",
+      "error_type": "Terminology",
+      "issue": "The acronyms 'CTFT', 'DTFT', 'DFT', 'STFT' are not defined in the text.",
+      "correction": "Define these acronyms or provide a reference to their definition."
+    },
+    {
+      "id": 11,
+      "paragraph_index": 527,
+      "quoted_text": "et. al",
+      "context_before": "Georgios Lekkas",
+      "context_after": ", “Time–Frequency Transformations",
+      "error_type": "Grammar",
+      "issue": "Incorrect use of 'et. al'",
+      "correction": "Use 'et al.' instead of 'et. al'"
+    },
+    {
+      "id": 12,
+      "paragraph_index": 528,
+      "quoted_text": "et al.",
+      "context_before": "Punnavich Phatsornsiri",
+      "context_after": ", “16-nW 0.5-V low-pass filter",
+      "error_type": "Grammar",
+      "issue": "Inconsistent use of 'et al.' and 'et. al'",
+      "correction": "Use 'et al.' consistently throughout the text."
+    },
+    {
+      "id": 13,
+      "paragraph_index": 534,
+      "quoted_text": "https://doi.org/10.1038/s41598-025-05027-",
+      "context_before": "Abdul Karim et al, “Ensemble learning for biomedical signal classification: a high-accuracy framework using spectrograms from percussion and palpation”, Scientific Reports, 2025, ",
+      "context_after": "",
+      "error_type": "Citation Error",
+      "issue": "The DOI link seems to be incomplete.",
+      "correction": "Provide the complete DOI link or remove it if not necessary."
+    },
+    {
+      "id": 14,
+      "paragraph_index": 617,
+      "quoted_text": "et al.,",
+      "context_before": "M. Sabarimalai Manikandan ",
+      "context_after": " “Wavelet-based electrocardiogram",
+      "error_type": "Terminology",
+      "issue": "The term 'et al.' should be in italics or formatted according to the journal's style.",
+      "correction": "Format 'et al.' according to the journal's style or use italics."
+    },
+    {
+      "id": 15,
+      "paragraph_index": 618,
+      "quoted_text": "et al.",
+      "context_before": "M.K. Das",
+      "context_after": " “Analysis of ECG signal",
+      "error_type": "Terminology",
+      "issue": "The term 'et al.' should be in italics or formatted according to the journal's style.",
+      "correction": "Format 'et al.' according to the journal's style or use italics."
+    },
+    {
+      "id": 16,
+      "paragraph_index": 620,
+      "quoted_text": "et al",
+      "context_before": "Amita A. Shinde ",
+      "context_after": ", “Wavelet Based ECG",
+      "error_type": "Terminology",
+      "issue": "The term 'et al.' should be followed by a period.",
+      "correction": "Add a period after 'et al'."
+    },
+    {
+      "id": 17,
+      "paragraph_index": 622,
+      "quoted_text": "et al",
+      "context_before": "Dr. Anup Mishra, ",
+      "context_after": ", “Compression of DoI Signal",
+      "error_type": "Terminology",
+      "issue": "The term 'et al.' should be followed by a period.",
+      "correction": "Add a period after 'et al'."
+    }
+  ]
+}

@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DocReview AI — Automated Editorial Review</title>
+  <meta name="description" content="Upload a research paper and get automated editorial review with yellow highlights and Word comments powered by NVIDIA NIM." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0a0a14;
+      --surface:   rgba(255,255,255,0.045);
+      --border:    rgba(255,255,255,0.08);
+      --accent:    #7c3aed;
+      --accent2:   #06b6d4;
+      --success:   #10b981;
+      --error:     #ef4444;
+      --warn:      #f59e0b;
+      --text:      #e2e8f0;
+      --muted:     #94a3b8;
+      --term-bg:   #060608;
+      --term-text: #4ade80;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      min-height: 100vh;
+      font-family: 'Inter', sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      background-image:
+        radial-gradient(ellipse 80% 60% at 50% -10%, rgba(124,58,237,0.25) 0%, transparent 70%),
+        radial-gradient(ellipse 60% 40% at 90% 80%, rgba(6,182,212,0.12) 0%, transparent 60%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 48px 16px 80px;
+    }
+
+    /* ── Header ── */
+    header {
+      text-align: center;
+      margin-bottom: 48px;
+    }
+    .logo {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .logo-icon {
+      width: 40px; height: 40px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px;
+    }
+    .logo-text {
+      font-size: 1.5rem;
+      font-weight: 700;
+      background: linear-gradient(90deg, #a78bfa, #67e8f9);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    header p {
+      color: var(--muted);
+      font-size: 0.95rem;
+      font-weight: 400;
+      max-width: 480px;
+    }
+
+    /* ── Card ── */
+    .card {
+      width: 100%;
+      max-width: 680px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 36px;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      margin-bottom: 24px;
+    }
+    .card-title {
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 24px;
+    }
+
+    /* ── Drop zone ── */
+    #drop-zone {
+      border: 2px dashed rgba(124,58,237,0.4);
+      border-radius: 14px;
+      padding: 40px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      position: relative;
+      background: rgba(124,58,237,0.04);
+    }
+    #drop-zone:hover, #drop-zone.drag-over {
+      border-color: var(--accent);
+      background: rgba(124,58,237,0.1);
+      transform: scale(1.01);
+    }
+    #drop-zone.has-file {
+      border-color: var(--success);
+      background: rgba(16,185,129,0.06);
+    }
+    .drop-icon { font-size: 2.5rem; margin-bottom: 10px; }
+    .drop-primary { font-size: 1rem; font-weight: 500; color: var(--text); margin-bottom: 4px; }
+    .drop-secondary { font-size: 0.83rem; color: var(--muted); }
+    #file-name {
+      margin-top: 12px;
+      font-size: 0.85rem;
+      color: var(--success);
+      font-family: 'JetBrains Mono', monospace;
+      display: none;
+    }
+    #file-input { display: none; }
+
+    /* ── Form fields ── */
+    .field { margin-top: 20px; }
+    label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    input[type="password"], input[type="text"] {
+      width: 100%;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 44px 12px 16px;
+      color: var(--text);
+      font-size: 0.9rem;
+      font-family: 'JetBrains Mono', monospace;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input:focus { border-color: var(--accent); }
+    .toggle-btn {
+      position: absolute; right: 12px;
+      background: none; border: none;
+      color: var(--muted); cursor: pointer;
+      font-size: 1rem; line-height: 1;
+      padding: 4px;
+      transition: color 0.2s;
+    }
+    .toggle-btn:hover { color: var(--text); }
+
+    /* ── Submit button ── */
+    #submit-btn {
+      width: 100%;
+      margin-top: 28px;
+      padding: 14px;
+      background: linear-gradient(135deg, var(--accent), #5b21b6);
+      border: none;
+      border-radius: 12px;
+      color: #fff;
+      font-size: 0.95rem;
+      font-weight: 600;
+      font-family: 'Inter', sans-serif;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      letter-spacing: 0.02em;
+    }
+    #submit-btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 8px 24px rgba(124,58,237,0.4);
+    }
+    #submit-btn:disabled {
+      opacity: 0.4; cursor: not-allowed; transform: none;
+    }
+
+    /* ── Progress card ── */
+    #progress-card { display: none; }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      padding: 4px 12px;
+      border-radius: 99px;
+    }
+    .badge.running  { background: rgba(124,58,237,0.2); color: #a78bfa; border: 1px solid rgba(124,58,237,0.35); }
+    .badge.complete { background: rgba(16,185,129,0.15); color: #34d399; border: 1px solid rgba(16,185,129,0.3); }
+    .badge.failed   { background: rgba(239,68,68,0.15);  color: #f87171; border: 1px solid rgba(239,68,68,0.3); }
+
+    .spinner {
+      width: 14px; height: 14px;
+      border: 2px solid rgba(167,139,250,0.3);
+      border-top-color: #a78bfa;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Terminal ── */
+    #terminal {
+      background: var(--term-bg);
+      border: 1px solid rgba(255,255,255,0.07);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .term-header {
+      background: rgba(255,255,255,0.04);
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+    .term-dot { width: 10px; height: 10px; border-radius: 50%; }
+    .term-dot.r { background: #ef4444; }
+    .term-dot.y { background: #f59e0b; }
+    .term-dot.g { background: #10b981; }
+    .term-title { font-size: 0.78rem; color: var(--muted); margin-left: 4px; font-family: 'JetBrains Mono', monospace; }
+
+    #log-output {
+      padding: 16px;
+      height: 360px;
+      overflow-y: auto;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.78rem;
+      line-height: 1.7;
+      color: var(--term-text);
+      scroll-behavior: smooth;
+    }
+    #log-output::-webkit-scrollbar { width: 4px; }
+    #log-output::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 4px; }
+
+    .log-line { white-space: pre-wrap; word-break: break-all; }
+    .log-line.warn  { color: #fbbf24; }
+    .log-line.error { color: #f87171; }
+    .log-line.info  { color: #67e8f9; }
+    .log-line.stage { color: #c4b5fd; font-weight: 500; }
+    .log-line.done  { color: #4ade80; font-weight: 600; }
+    .log-line.sep   { color: #4b5563; }
+
+    /* ── Download button ── */
+    #download-btn {
+      display: none;
+      width: 100%;
+      margin-top: 20px;
+      padding: 14px;
+      background: linear-gradient(135deg, var(--success), #059669);
+      border: none;
+      border-radius: 12px;
+      color: #fff;
+      font-size: 0.95rem;
+      font-weight: 600;
+      font-family: 'Inter', sans-serif;
+      cursor: pointer;
+      text-decoration: none;
+      text-align: center;
+      transition: all 0.2s ease;
+    }
+    #download-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 8px 24px rgba(16,185,129,0.35);
+    }
+
+    /* ── New review button ── */
+    #new-btn {
+      display: none;
+      width: 100%;
+      margin-top: 12px;
+      padding: 12px;
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      color: var(--muted);
+      font-size: 0.88rem;
+      font-family: 'Inter', sans-serif;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    #new-btn:hover { border-color: var(--accent); color: var(--text); }
+
+    /* ── Tip ── */
+    .tip {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: center;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo">
+      <div class="logo-icon">📄</div>
+      <span class="logo-text">DocReview AI</span>
+    </div>
+    <p>Automated editorial review for research papers — powered by NVIDIA NIM</p>
+  </header>
+
+  <!-- Upload card -->
+  <div class="card" id="upload-card">
+    <div class="card-title">New Review</div>
+
+    <div id="drop-zone">
+      <div class="drop-icon">📂</div>
+      <div class="drop-primary">Drop your .docx here</div>
+      <div class="drop-secondary">or click to browse</div>
+      <div id="file-name"></div>
+    </div>
+    <input type="file" id="file-input" accept=".docx" />
+
+    <div class="field">
+      <label for="api-key">NVIDIA API Key</label>
+      <div class="input-wrap">
+        <input type="password" id="api-key" placeholder="nvapi-..." autocomplete="off" />
+        <button class="toggle-btn" id="toggle-key" title="Show / hide key">👁</button>
+      </div>
+    </div>
+
+    <button id="submit-btn" disabled>Start Review</button>
+    <p class="tip" style="margin-top:12px;">Stage 1 (LLM) takes ~10 min for large papers. Stage 2 (DOCX edit) is instant.</p>
+  </div>
+
+  <!-- Progress card -->
+  <div class="card" id="progress-card">
+    <div class="status-row">
+      <span class="badge running" id="status-badge">
+        <span class="spinner" id="spinner"></span>
+        <span id="status-text">Running</span>
+      </span>
+      <span id="status-filename" style="font-size:0.83rem;color:var(--muted);font-family:'JetBrains Mono',monospace;"></span>
+    </div>
+
+    <div id="terminal">
+      <div class="term-header">
+        <div class="term-dot r"></div>
+        <div class="term-dot y"></div>
+        <div class="term-dot g"></div>
+        <span class="term-title">pipeline output</span>
+      </div>
+      <div id="log-output"></div>
+    </div>
+
+    <a id="download-btn" href="#" download>⬇ Download Reviewed Document</a>
+    <button id="new-btn">+ Start New Review</button>
+  </div>
+
+  <script>
+    const dropZone    = document.getElementById('drop-zone');
+    const fileInput   = document.getElementById('file-input');
+    const fileNameEl  = document.getElementById('file-name');
+    const apiKeyEl    = document.getElementById('api-key');
+    const toggleKey   = document.getElementById('toggle-key');
+    const submitBtn   = document.getElementById('submit-btn');
+    const uploadCard  = document.getElementById('upload-card');
+    const progressCard= document.getElementById('progress-card');
+    const logOutput   = document.getElementById('log-output');
+    const badge       = document.getElementById('status-badge');
+    const statusText  = document.getElementById('status-text');
+    const spinner     = document.getElementById('spinner');
+    const downloadBtn = document.getElementById('download-btn');
+    const newBtn      = document.getElementById('new-btn');
+    const filenameEl  = document.getElementById('status-filename');
+
+    let selectedFile = null;
+
+    // ── File selection ──
+    dropZone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files[0]) setFile(fileInput.files[0]);
+    });
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('drag-over');
+      const f = e.dataTransfer.files[0];
+      if (f && f.name.endsWith('.docx')) setFile(f);
+      else addLog('⚠ Only .docx files are supported', 'warn');
+    });
+
+    function setFile(f) {
+      selectedFile = f;
+      dropZone.classList.add('has-file');
+      fileNameEl.style.display = 'block';
+      fileNameEl.textContent = '✓ ' + f.name;
+      checkReady();
+    }
+
+    // ── API key toggle ──
+    toggleKey.addEventListener('click', () => {
+      const isPass = apiKeyEl.type === 'password';
+      apiKeyEl.type = isPass ? 'text' : 'password';
+      toggleKey.textContent = isPass ? '🙈' : '👁';
+    });
+    apiKeyEl.addEventListener('input', checkReady);
+
+    function checkReady() {
+      submitBtn.disabled = !(selectedFile && apiKeyEl.value.trim().length > 5);
+    }
+
+    // ── Submit ──
+    submitBtn.addEventListener('click', startReview);
+
+    async function startReview() {
+      submitBtn.disabled = true;
+      const fd = new FormData();
+      fd.append('file', selectedFile);
+      fd.append('api_key', apiKeyEl.value.trim());
+
+      let job_id;
+      try {
+        const res = await fetch('/review', { method: 'POST', body: fd });
+        if (!res.ok) {
+          const err = await res.json();
+          throw new Error(err.detail || 'Upload failed');
+        }
+        const data = await res.json();
+        job_id = data.job_id;
+        filenameEl.textContent = data.filename;
+      } catch (e) {
+        alert('Error: ' + e.message);
+        submitBtn.disabled = false;
+        return;
+      }
+
+      // Switch to progress view
+      uploadCard.style.display = 'none';
+      progressCard.style.display = 'block';
+      logOutput.innerHTML = '';
+
+      streamLogs(job_id);
+    }
+
+    function streamLogs(job_id) {
+      const es = new EventSource(`/stream/${job_id}`);
+
+      es.addEventListener('message', e => {
+        const { text } = JSON.parse(e.data);
+        addLog(text);
+      });
+
+      es.addEventListener('complete', () => {
+        es.close();
+        setBadge('complete', '✓ Complete');
+        downloadBtn.href = `/download/${job_id}`;
+        downloadBtn.style.display = 'block';
+        newBtn.style.display = 'block';
+      });
+
+      es.addEventListener('failed', () => {
+        es.close();
+        setBadge('failed', '✗ Failed');
+        newBtn.style.display = 'block';
+      });
+
+      es.onerror = () => {
+        es.close();
+        addLog('⚠ Connection to server lost', 'warn');
+      };
+    }
+
+    function addLog(text, forceClass) {
+      const div = document.createElement('div');
+      div.className = 'log-line ' + (forceClass || classifyLog(text));
+      div.textContent = text;
+      logOutput.appendChild(div);
+      logOutput.scrollTop = logOutput.scrollHeight;
+    }
+
+    function classifyLog(t) {
+      if (!t.trim()) return '';
+      if (t.startsWith('━')) return 'sep';
+      if (t.includes('Stage 1') || t.includes('Stage 2')) return 'stage';
+      if (t.startsWith('✅') || t.startsWith('✓')) return 'done';
+      if (/\[WARNING\]|DROPPED|SKIPPED|⚠/.test(t)) return 'warn';
+      if (/\[ERROR\]|failed|✗/.test(t)) return 'error';
+      if (/\[INFO\]/.test(t)) return 'info';
+      return '';
+    }
+
+    function setBadge(type, label) {
+      badge.className = 'badge ' + type;
+      statusText.textContent = label;
+      if (type !== 'running') spinner.style.display = 'none';
+    }
+
+    // ── New review ──
+    newBtn.addEventListener('click', () => {
+      location.reload();
+    });
+  </script>
+</body>
+</html>

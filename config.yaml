@@ -1,0 +1,16 @@
+nvidia:
+  api_key_env: "NVIDIA_API_KEY"
+  base_url: "https://integrate.api.nvidia.com/v1"
+  model: "meta/llama-3.3-70b-instruct"
+  temperature: 0.2
+  max_tokens: 8192
+
+review:
+  max_errors_per_paragraph: 5
+  author_name: "Editorial Review"
+  author_initials: "ER"
+
+paths:
+  input_docx: "RESEARCH PAPER- SHITAL-1 (1).docx"
+  output_docx: "RESEARCH PAPER- SHITAL-1 (1) REVIEWED.docx"
+  errors_json: "review_errors.json"

@@ -1,0 +1,14 @@
+nvidia:
+  api_key_env: NVIDIA_API_KEY
+  base_url: https://integrate.api.nvidia.com/v1
+  max_tokens: 8192
+  model: test
+  temperature: 0.2
+paths:
+  errors_json: test_errors.json
+  input_docx: test_synthetic.docx
+  output_docx: test_reviewed.docx
+review:
+  author_initials: ER
+  author_name: Editorial Review
+  max_errors_per_paragraph: 5
