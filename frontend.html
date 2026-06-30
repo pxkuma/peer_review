@@ -11,18 +11,18 @@
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
-      --bg:        #0a0a14;
-      --surface:   rgba(255,255,255,0.045);
-      --border:    rgba(255,255,255,0.08);
-      --accent:    #7c3aed;
-      --accent2:   #06b6d4;
-      --success:   #10b981;
-      --error:     #ef4444;
-      --warn:      #f59e0b;
-      --text:      #e2e8f0;
-      --muted:     #94a3b8;
-      --term-bg:   #060608;
-      --term-text: #4ade80;
+      --bg:        #000000;
+      --surface:   #0d0d0d;
+      --border:    #222222;
+      --accent:    #e2e2e2;
+      --accent2:   #888888;
+      --success:   #4ade80;
+      --error:     #f87171;
+      --warn:      #fbbf24;
+      --text:      #e2e2e2;
+      --muted:     #666666;
+      --term-bg:   #060606;
+      --term-text: #a3a3a3;
     }
 
     html { scroll-behavior: smooth; }
@@ -31,10 +31,7 @@
       min-height: 100vh;
       font-family: 'Inter', sans-serif;
       color: var(--text);
-      background: var(--bg);
-      background-image:
-        radial-gradient(ellipse 80% 60% at 50% -10%, rgba(124,58,237,0.25) 0%, transparent 70%),
-        radial-gradient(ellipse 60% 40% at 90% 80%, rgba(6,182,212,0.12) 0%, transparent 60%);
+      background: #000;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -54,22 +51,20 @@
     }
     .logo-icon {
       width: 40px; height: 40px;
-      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      background: #1a1a1a;
+      border: 1px solid #2a2a2a;
       border-radius: 10px;
       display: flex; align-items: center; justify-content: center;
       font-size: 20px;
     }
     .logo-text {
       font-size: 1.5rem;
-      font-weight: 700;
-      background: linear-gradient(90deg, #a78bfa, #67e8f9);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
+      font-weight: 600;
+      color: #e2e2e2;
     }
     header p {
       color: var(--muted);
-      font-size: 0.95rem;
+      font-size: 0.9rem;
       font-weight: 400;
       max-width: 480px;
     }
@@ -80,10 +75,8 @@
       max-width: 680px;
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 20px;
+      border-radius: 16px;
       padding: 36px;
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
       margin-bottom: 24px;
     }
     .card-title {
@@ -97,23 +90,22 @@
 
     /* ── Drop zone ── */
     #drop-zone {
-      border: 2px dashed rgba(124,58,237,0.4);
-      border-radius: 14px;
+      border: 1px dashed #333;
+      border-radius: 12px;
       padding: 40px 24px;
       text-align: center;
       cursor: pointer;
-      transition: all 0.2s ease;
+      transition: border-color 0.2s, background 0.2s;
       position: relative;
-      background: rgba(124,58,237,0.04);
+      background: #080808;
     }
     #drop-zone:hover, #drop-zone.drag-over {
-      border-color: var(--accent);
-      background: rgba(124,58,237,0.1);
-      transform: scale(1.01);
+      border-color: #555;
+      background: #101010;
     }
     #drop-zone.has-file {
-      border-color: var(--success);
-      background: rgba(16,185,129,0.06);
+      border-color: #4ade80;
+      background: #080808;
     }
     .drop-icon { font-size: 2.5rem; margin-bottom: 10px; }
     .drop-primary { font-size: 1rem; font-weight: 500; color: var(--text); margin-bottom: 4px; }
@@ -143,8 +135,8 @@
     }
     input[type="password"], input[type="text"] {
       width: 100%;
-      background: rgba(255,255,255,0.04);
-      border: 1px solid var(--border);
+      background: #080808;
+      border: 1px solid #2a2a2a;
       border-radius: 10px;
       padding: 12px 44px 12px 16px;
       color: var(--text);
@@ -153,7 +145,7 @@
       outline: none;
       transition: border-color 0.2s;
     }
-    input:focus { border-color: var(--accent); }
+    input:focus { border-color: #555; }
     .toggle-btn {
       position: absolute; right: 12px;
       background: none; border: none;
@@ -169,23 +161,20 @@
       width: 100%;
       margin-top: 28px;
       padding: 14px;
-      background: linear-gradient(135deg, var(--accent), #5b21b6);
+      background: #e2e2e2;
       border: none;
-      border-radius: 12px;
-      color: #fff;
-      font-size: 0.95rem;
+      border-radius: 10px;
+      color: #000;
+      font-size: 0.9rem;
       font-weight: 600;
       font-family: 'Inter', sans-serif;
       cursor: pointer;
-      transition: all 0.2s ease;
-      letter-spacing: 0.02em;
+      transition: background 0.2s;
+      letter-spacing: 0.01em;
     }
-    #submit-btn:hover:not(:disabled) {
-      transform: translateY(-1px);
-      box-shadow: 0 8px 24px rgba(124,58,237,0.4);
-    }
+    #submit-btn:hover:not(:disabled) { background: #fff; }
     #submit-btn:disabled {
-      opacity: 0.4; cursor: not-allowed; transform: none;
+      opacity: 0.25; cursor: not-allowed;
     }
 
     /* ── Progress card ── */
@@ -208,14 +197,14 @@
       padding: 4px 12px;
       border-radius: 99px;
     }
-    .badge.running  { background: rgba(124,58,237,0.2); color: #a78bfa; border: 1px solid rgba(124,58,237,0.35); }
-    .badge.complete { background: rgba(16,185,129,0.15); color: #34d399; border: 1px solid rgba(16,185,129,0.3); }
-    .badge.failed   { background: rgba(239,68,68,0.15);  color: #f87171; border: 1px solid rgba(239,68,68,0.3); }
+    .badge.running  { background: #161616; color: #aaa;    border: 1px solid #2a2a2a; }
+    .badge.complete { background: #0a1a0f; color: #4ade80; border: 1px solid #1a3a22; }
+    .badge.failed   { background: #1a0a0a; color: #f87171; border: 1px solid #3a1a1a; }
 
     .spinner {
       width: 14px; height: 14px;
-      border: 2px solid rgba(167,139,250,0.3);
-      border-top-color: #a78bfa;
+      border: 2px solid #2a2a2a;
+      border-top-color: #888;
       border-radius: 50%;
       animation: spin 0.7s linear infinite;
     }
@@ -229,12 +218,12 @@
       overflow: hidden;
     }
     .term-header {
-      background: rgba(255,255,255,0.04);
+      background: #0d0d0d;
       padding: 10px 16px;
       display: flex;
       align-items: center;
       gap: 8px;
-      border-bottom: 1px solid rgba(255,255,255,0.06);
+      border-bottom: 1px solid #1a1a1a;
     }
     .term-dot { width: 10px; height: 10px; border-radius: 50%; }
     .term-dot.r { background: #ef4444; }
@@ -258,10 +247,10 @@
     .log-line { white-space: pre-wrap; word-break: break-all; }
     .log-line.warn  { color: #fbbf24; }
     .log-line.error { color: #f87171; }
-    .log-line.info  { color: #67e8f9; }
-    .log-line.stage { color: #c4b5fd; font-weight: 500; }
+    .log-line.info  { color: #888; }
+    .log-line.stage { color: #ccc; font-weight: 500; }
     .log-line.done  { color: #4ade80; font-weight: 600; }
-    .log-line.sep   { color: #4b5563; }
+    .log-line.sep   { color: #333; }
 
     /* ── Download button ── */
     #download-btn {
@@ -269,39 +258,36 @@
       width: 100%;
       margin-top: 20px;
       padding: 14px;
-      background: linear-gradient(135deg, var(--success), #059669);
+      background: #e2e2e2;
       border: none;
-      border-radius: 12px;
-      color: #fff;
-      font-size: 0.95rem;
+      border-radius: 10px;
+      color: #000;
+      font-size: 0.9rem;
       font-weight: 600;
       font-family: 'Inter', sans-serif;
       cursor: pointer;
       text-decoration: none;
       text-align: center;
-      transition: all 0.2s ease;
+      transition: background 0.2s;
     }
-    #download-btn:hover {
-      transform: translateY(-1px);
-      box-shadow: 0 8px 24px rgba(16,185,129,0.35);
-    }
+    #download-btn:hover { background: #fff; }
 
     /* ── New review button ── */
     #new-btn {
       display: none;
       width: 100%;
-      margin-top: 12px;
+      margin-top: 10px;
       padding: 12px;
       background: transparent;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      color: var(--muted);
-      font-size: 0.88rem;
+      border: 1px solid #222;
+      border-radius: 10px;
+      color: #555;
+      font-size: 0.85rem;
       font-family: 'Inter', sans-serif;
       cursor: pointer;
-      transition: all 0.2s;
+      transition: border-color 0.2s, color 0.2s;
     }
-    #new-btn:hover { border-color: var(--accent); color: var(--text); }
+    #new-btn:hover { border-color: #444; color: #aaa; }
 
     /* ── Tip ── */
     .tip {
@@ -319,7 +305,6 @@
       <div class="logo-icon">📄</div>
       <span class="logo-text">DocReview AI</span>
     </div>
-    <p>Automated editorial review for research papers — powered by NVIDIA NIM</p>
   </header>
 
   <!-- Upload card -->
