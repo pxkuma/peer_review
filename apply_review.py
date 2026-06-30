@@ -12,6 +12,7 @@ Usage:
 
 import argparse
 import copy
+import difflib
 import json
 import logging
 import os
@@ -37,6 +38,7 @@ log = logging.getLogger(__name__)
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 CT_NS = "http://schemas.openxmlformats.org/package/2006/content-types"
+M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math"
 COMMENTS_CT = "application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"
 COMMENTS_REL_TYPE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments"
 
@@ -47,6 +49,10 @@ def wq(tag):
 
 def rq(tag):
     return f"{{{R_NS}}}{tag}"
+
+
+def mq(tag):
+    return f"{{{M_NS}}}{tag}"
 
 
 # ---------------------------------------------------------------------------
@@ -79,6 +85,22 @@ def build_char_map(paragraph_el):
     text_runs = []
     for r in paragraph_el.iter(wq("r")):
         # Skip runs that are inside commentReference (they have no real text)
+        
+        has_non_text = (r.find(wq("drawing")) is not None or
+                        r.find(wq("pict")) is not None or
+                        r.find(wq("object")) is not None)
+        
+        inside_math = False
+        ancestor = r.getparent()
+        while ancestor is not None:
+            if ancestor.tag in (mq("oMath"), mq("oMathPara")):
+                inside_math = True
+                break
+            ancestor = ancestor.getparent()
+            
+        if has_non_text or inside_math:
+            continue
+
         t_els = r.findall(wq("t"))
         if t_els:
             text_runs.append(r)
@@ -183,6 +205,9 @@ def disambiguate_match(flat_text, quoted_text, ctx_before, ctx_after):
                 positions.append(orig_start)
                 needle_len = orig_end - orig_start
 
+    if not positions:
+        return None
+
     if len(positions) == 1:
         return (positions[0], positions[0] + needle_len)
 
@@ -209,36 +234,32 @@ def disambiguate_match(flat_text, quoted_text, ctx_before, ctx_after):
                     top_count)
         return None
 
+    if best_pos is None:
+        return None
+
     return (best_pos, best_pos + needle_len)
 
 
 def _build_norm_to_orig_map(original):
     """Map each char index in normalize_text(original) back to original char index."""
     norm = normalize_text(original)
-    mapping = []
-    oi = 0
-    ni = 0
-    # This is an approximation — we walk both strings together
-    while ni < len(norm) and oi < len(original):
-        oc = original[oi]
-        nc = norm[ni]
-        # Skip whitespace differences
-        if oc in ("\u00a0", "\t", "\r", "\n") and nc == " ":
-            mapping.append(oi)
-            oi += 1
-            ni += 1
-            continue
-        norm_oc = normalize_text(oc)
-        if norm_oc == nc:
-            mapping.append(oi)
-            oi += 1
-            ni += 1
-        elif not norm_oc or norm_oc == " ":
-            oi += 1  # original char was collapsed
-        else:
-            mapping.append(oi)
-            oi += 1
-            ni += 1
+    s = difflib.SequenceMatcher(None, norm, original)
+    mapping = [-1] * len(norm)
+    
+    for tag, i1, i2, j1, j2 in s.get_opcodes():
+        if tag == 'equal':
+            for k in range(i2 - i1):
+                mapping[i1 + k] = j1 + k
+        elif tag == 'replace':
+            for k in range(i2 - i1):
+                if j1 < j2:
+                    mapping[i1 + k] = min(j1 + int(k * (j2 - j1) / max(1, i2 - i1)), j2 - 1)
+                else:
+                    mapping[i1 + k] = j1
+        elif tag == 'delete':
+            for k in range(i2 - i1):
+                mapping[i1 + k] = j1
+                
     return mapping
 
 
@@ -248,6 +269,11 @@ def _build_norm_to_orig_map(original):
 
 def clone_run_with_text(run, text):
     """Clone a <w:r> element, preserving rPr, but with new text."""
+    allowed_tags = {wq("rPr"), wq("t")}
+    for child in run:
+        if child.tag not in allowed_tags:
+            raise ValueError(f"Cannot split run with non-text child: {child.tag}")
+
     new_run = etree.Element(wq("r"))
     # Copy attributes
     for k, v in run.attrib.items():

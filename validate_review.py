@@ -28,10 +28,15 @@ logging.basicConfig(
 log = logging.getLogger(__name__)
 
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math"
 
 
 def wq(tag):
     return f"{{{W_NS}}}{tag}"
+
+
+def mq(tag):
+    return f"{{{M_NS}}}{tag}"
 
 
 def normalize(text):
@@ -269,6 +274,17 @@ def validate(output_path, original_path, errors_list):
                         f"Comment {cid} anchor consumes too much text "
                         f"({len(norm_ext)} chars vs expected {len(norm_qt)}): "
                         f"{norm_ext[:60]!r}")
+
+    # ---------------------------------------------------------------
+    # CHECK 8: Equations and images preserved
+    # ---------------------------------------------------------------
+    if orig_doc is not None:
+        for tag, ns_func in [("drawing", wq), ("object", wq), ("pict", wq), ("oMath", mq)]:
+            orig_count = len(list(orig_doc.iter(ns_func(tag))))
+            out_count = len(list(out_doc.iter(ns_func(tag))))
+            if orig_count != out_count:
+                failures.append(
+                    f"Lost elements: <{tag}> count differs ({orig_count} → {out_count})")
 
     # ---------------------------------------------------------------
     # REPORT
