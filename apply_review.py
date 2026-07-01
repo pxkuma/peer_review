@@ -328,54 +328,83 @@ def split_and_annotate(paragraph_el, errors_for_para, comment_id_start):
         return applied
 
     for err in errors_for_para:
+        # Sanitize context: ensure context fields don't overlap with quoted_text
+        ctx_before = err.get("context_before", "") or ""
+        ctx_after = err.get("context_after", "") or ""
+        qt = err["quoted_text"]
+        # If context_before IS the same as or contains quoted_text, clear it
+        if ctx_before and (ctx_before.strip() == qt.strip() or qt in ctx_before):
+            log.warning("Error %d: context_before overlaps quoted_text — clearing for disambiguation",
+                        err["id"])
+            ctx_before = ""
+        # If context_after IS the same as or contains quoted_text, clear it
+        if ctx_after and (ctx_after.strip() == qt.strip() or qt in ctx_after):
+            log.warning("Error %d: context_after overlaps quoted_text — clearing for disambiguation",
+                        err["id"])
+            ctx_after = ""
+
         result = disambiguate_match(
             flat_text,
-            err["quoted_text"],
-            err.get("context_before", ""),
-            err.get("context_after", ""),
+            qt,
+            ctx_before,
+            ctx_after,
         )
         if result is None:
             log.warning("SKIPPED error %d (para %d): could not locate quoted_text=%r",
-                        err["id"], err["paragraph_index"], err["quoted_text"][:60])
+                        err["id"], err["paragraph_index"], qt[:60])
             continue
         start_char, end_char = result
         positioned_errors.append((start_char, end_char, err))
 
-    # Check for overlaps — skip both errors if they overlap
+    # Check for overlaps — keep the first error, drop any that overlap with it.
+    # Sort ascending so earlier errors take priority.
     positioned_errors.sort(key=lambda x: x[0])
-    skip_indices = set()
-    for i in range(len(positioned_errors)):
-        for j in range(i + 1, len(positioned_errors)):
-            s1, e1, _ = positioned_errors[i]
-            s2, e2, _ = positioned_errors[j]
-            if s2 < e1:  # overlap
-                log.warning("OVERLAP detected between errors in para %d: "
-                            "[%d:%d] and [%d:%d] — skipping both",
-                            positioned_errors[i][2]["paragraph_index"],
-                            s1, e1, s2, e2)
-                skip_indices.add(i)
-                skip_indices.add(j)
+    kept = []
+    last_end = -1
+    for pe in positioned_errors:
+        s, e, err_d = pe
+        if s < last_end:  # this error starts inside the previous kept error
+            log.warning("OVERLAP: error %d (para %d) [%d:%d] overlaps prior kept error "
+                        "ending at %d — dropping overlapping error",
+                        err_d["id"], err_d["paragraph_index"], s, e, last_end)
+        else:
+            kept.append(pe)
+            last_end = e
+    positioned_errors = kept
 
-    positioned_errors = [pe for i, pe in enumerate(positioned_errors)
-                         if i not in skip_indices]
-
-    # Process in DESCENDING order by start offset
+    # Process in DESCENDING order by start offset so splits don't invalidate later indices
     positioned_errors.sort(key=lambda x: x[0], reverse=True)
 
-    comment_id = comment_id_start + len(positioned_errors) - 1
+    # Assign comment IDs: enumerate in descending order so the first error in the
+    # paragraph gets the lowest CID (ascending order matches ascending char offset).
+    total = len(positioned_errors)
+    # Map (start_char, end_char) → cid — descending list means index 0 = highest offset
+    cid_map = {}
+    for enum_idx, (sc, ec, _) in enumerate(positioned_errors):
+        # positioned_errors[0] is the LAST (highest) span in the paragraph.
+        # We want CIDs to go low→high for low→high offsets, so:
+        cid_map[(sc, ec)] = comment_id_start + (total - 1 - enum_idx)
 
     for start_char, end_char, err in positioned_errors:
-        cid = comment_id_start + positioned_errors.index((start_char, end_char, err))
+        cid = cid_map[(start_char, end_char)]
 
         # Rebuild char_map each time (prior splits changed the XML)
         flat_text, char_map, text_runs = build_char_map(paragraph_el)
 
-        # Re-find the match position in the fresh flat_text
+        # Re-find the match position in the fresh flat_text.
+        # Re-sanitize context to avoid self-referential context after any prior splits.
+        _qt = err["quoted_text"]
+        _ctx_before = err.get("context_before", "") or ""
+        _ctx_after  = err.get("context_after", "") or ""
+        if _ctx_before and (_ctx_before.strip() == _qt.strip() or _qt in _ctx_before):
+            _ctx_before = ""
+        if _ctx_after and (_ctx_after.strip() == _qt.strip() or _qt in _ctx_after):
+            _ctx_after = ""
         result = disambiguate_match(
             flat_text,
-            err["quoted_text"],
-            err.get("context_before", ""),
-            err.get("context_after", ""),
+            _qt,
+            _ctx_before,
+            _ctx_after,
         )
         if result is None:
             log.warning("SKIPPED error %d on re-search after prior splits", err["id"])

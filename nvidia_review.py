@@ -86,12 +86,13 @@ def extract_paragraphs(docx_path: str) -> dict[int, str]:
 
 
 def build_prompt_chunks(paragraphs: dict[int, str],
-                        max_chars_per_chunk: int = 18000) -> list[str]:
+                        max_chars_per_chunk: int = 9000) -> list[str]:
     """
     Build prompt text chunks from indexed paragraphs.
 
     Each chunk is a block of "[P<idx>] <text>" lines, sized to stay under
-    ~6000 tokens (approx max_chars_per_chunk characters).
+    ~3000 tokens (approx max_chars_per_chunk characters). Smaller chunks
+    ensure the LLM gives full attention to every section of the document.
     """
     chunks: list[str] = []
     current_lines: list[str] = []
@@ -157,8 +158,8 @@ CRITICAL RULES:
       "id": <sequential integer starting from START_ID>,
       "paragraph_index": <the integer from the [P<n>] prefix>,
       "quoted_text": "<EXACT verbatim contiguous substring from that paragraph that is wrong — copy-paste character-for-character, no paraphrasing, no ellipses, no reformatting>",
-      "context_before": "<approximately 5-10 words that immediately PRECEDE quoted_text in the paragraph>",
-      "context_after": "<approximately 5-10 words that immediately FOLLOW quoted_text in the paragraph>",
+      "context_before": "<approximately 5-10 words that immediately PRECEDE quoted_text in the paragraph — must NOT repeat or overlap with quoted_text>",
+      "context_after": "<approximately 5-10 words that immediately FOLLOW quoted_text in the paragraph — must NOT repeat or overlap with quoted_text>",
       "error_type": "<category: Terminology, Grammar, Structural Duplication, Unsupported Claim, Citation Error, Numbering Error, etc.>",
       "issue": "<one sentence describing what is wrong>",
       "correction": "<one sentence describing the fix>"
@@ -172,22 +173,28 @@ CRITICAL RULES:
    approximate it. Never paraphrase. Never add ellipses. Never change quotation
    marks or dashes.
 
-4. context_before and context_after MUST also be exact substrings from the
-   paragraph. They help disambiguate when quoted_text appears multiple times.
+4. context_before MUST be the words immediately BEFORE quoted_text — they must
+   NOT appear inside quoted_text. context_after MUST be the words immediately
+   AFTER quoted_text — they must NOT appear inside quoted_text. These are used
+   to precisely locate quoted_text when it appears more than once.
    If quoted_text is at the very start of the paragraph, context_before is "".
    If at the very end, context_after is "".
 
-5. Focus on: terminology errors, word substitution artifacts, grammar issues,
+5. REVIEW EVERY PARAGRAPH THOROUGHLY. Do not skip any section. Every paragraph
+   in the input must be examined for errors even if only some have issues.
+
+6. Focus on: terminology errors, word substitution artifacts, grammar issues,
    structural duplications, unsupported claims, citation format errors,
    incorrect section numbering, and any other clear editorial problems.
 
-6. Do NOT flag stylistic preferences or matters of opinion. Only flag clear errors.
+7. Do NOT flag stylistic preferences or matters of opinion. Only flag clear errors.
 
-7. Limit to at most MAX_ERRORS errors per paragraph.
+8. Limit to at most MAX_ERRORS errors per paragraph.
 """
 
 USER_PROMPT_TEMPLATE = """\
-Review the following paragraphs for editorial errors.
+Review ALL of the following paragraphs for editorial errors.
+Examine each paragraph carefully — do not skip any.
 Return strict JSON only, following the schema from your instructions.
 Start error IDs from {start_id}.
 
@@ -272,6 +279,35 @@ def parse_llm_response(raw: str, client: OpenAI, model: str,
         return None
 
 
+def sanitize_context(error: ReviewError, para_text: str) -> ReviewError:
+    """
+    Ensure context_before and context_after do not overlap with quoted_text.
+    If the context equals or contains the quoted_text, clear it so the
+    disambiguator doesn't get confused.
+    """
+    qt = error.quoted_text
+    norm_qt = normalize_text(qt)
+
+    cb = error.context_before
+    ca = error.context_after
+
+    # Clear context_before if it overlaps with quoted_text
+    norm_cb = normalize_text(cb)
+    if norm_cb and (norm_cb in norm_qt or norm_qt in norm_cb or cb.strip() == qt.strip()):
+        log.warning("Error %d: context_before overlaps with quoted_text — clearing",
+                    error.id)
+        error = error.model_copy(update={"context_before": ""})
+
+    # Clear context_after if it overlaps with quoted_text
+    norm_ca = normalize_text(ca)
+    if norm_ca and (norm_ca in norm_qt or norm_qt in norm_ca or ca.strip() == qt.strip()):
+        log.warning("Error %d: context_after overlaps with quoted_text — clearing",
+                    error.id)
+        error = error.model_copy(update={"context_after": ""})
+
+    return error
+
+
 def verify_errors(errors: list[ReviewError],
                   paragraphs: dict[int, str]) -> list[ReviewError]:
     """
@@ -279,9 +315,13 @@ def verify_errors(errors: list[ReviewError],
 
     Tries exact match first, then normalized match. Drops and logs errors
     that fail both checks.
+
+    Also sanitizes context fields to prevent disambiguation failures,
+    and removes duplicate quoted_text within the same paragraph (keeps first).
     """
     verified: list[ReviewError] = []
     dropped = 0
+    seen: dict[tuple, bool] = {}  # (paragraph_index, normalized_quoted_text) -> True
 
     for err in errors:
         para_text = paragraphs.get(err.paragraph_index)
@@ -292,24 +332,40 @@ def verify_errors(errors: list[ReviewError],
             continue
 
         # Exact match
+        found = False
         if err.quoted_text in para_text:
-            verified.append(err)
-            continue
+            found = True
 
         # Normalized match
-        norm_para = normalize_text(para_text)
-        norm_quoted = normalize_text(err.quoted_text)
-        if norm_quoted in norm_para:
-            log.info("Error %d: quoted_text matched after normalization (para %d)",
-                     err.id, err.paragraph_index)
-            verified.append(err)
+        if not found:
+            norm_para = normalize_text(para_text)
+            norm_quoted = normalize_text(err.quoted_text)
+            if norm_quoted in norm_para:
+                log.info("Error %d: quoted_text matched after normalization (para %d)",
+                         err.id, err.paragraph_index)
+                found = True
+
+        if not found:
+            log.warning(
+                "DROPPED error %d (para %d): quoted_text not found in paragraph. "
+                "quoted_text=%r",
+                err.id, err.paragraph_index, err.quoted_text[:80])
+            dropped += 1
             continue
 
-        log.warning(
-            "DROPPED error %d (para %d): quoted_text not found in paragraph. "
-            "quoted_text=%r",
-            err.id, err.paragraph_index, err.quoted_text[:80])
-        dropped += 1
+        # Dedup: skip if same (para, quoted_text) already seen
+        norm_key = (err.paragraph_index, normalize_text(err.quoted_text))
+        if norm_key in seen:
+            log.warning("DROPPED error %d (para %d): duplicate quoted_text %r — keeping first",
+                        err.id, err.paragraph_index, err.quoted_text[:60])
+            dropped += 1
+            continue
+        seen[norm_key] = True
+
+        # Sanitize context fields
+        err = sanitize_context(err, para_text)
+
+        verified.append(err)
 
     log.info("Verified %d errors, dropped %d", len(verified), dropped)
     return verified
@@ -360,8 +416,9 @@ def main():
     # Extract text
     paragraphs = extract_paragraphs(str(input_docx))
 
-    # Build prompt chunks
-    chunks = build_prompt_chunks(paragraphs)
+    # Build prompt chunks (smaller chunks = better LLM attention per section)
+    max_chars = review_cfg.get("max_chars_per_chunk", 9000)
+    chunks = build_prompt_chunks(paragraphs, max_chars_per_chunk=max_chars)
 
     # Process each chunk
     all_errors: list[ReviewError] = []

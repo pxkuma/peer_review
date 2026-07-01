@@ -46,6 +46,7 @@ BASE_CONFIG = {
     },
     "review": {
         "max_errors_per_paragraph": 5,
+        "max_chars_per_chunk": 9000,
         "author_name": "Editorial Review",
         "author_initials": "ER",
     },
