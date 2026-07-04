@@ -42,11 +42,13 @@ BASE_CONFIG = {
         "base_url": "https://integrate.api.nvidia.com/v1",
         "model": "meta/llama-3.3-70b-instruct",
         "temperature": 0.2,
-        "max_tokens": 8192,
+        "max_tokens": 2048,          # Was 8192 — tuned for speed
     },
     "review": {
         "max_errors_per_paragraph": 5,
-        "max_chars_per_chunk": 9000,
+        "max_chars_per_chunk": 4500,     # Was 9000 — faster TTFT
+        "max_concurrent_chunks": 4,      # Parallel chunk processing
+        "timeout_seconds": 90,           # Per-call hard timeout
         "author_name": "Editorial Review",
         "author_initials": "ER",
     },

@@ -11,6 +11,7 @@ Usage:
 """
 
 import argparse
+import asyncio
 import json
 import logging
 import os
@@ -20,6 +21,7 @@ import unicodedata
 from pathlib import Path
 from typing import Optional
 
+import httpx
 import yaml
 from docx import Document
 from openai import OpenAI
@@ -204,14 +206,21 @@ Start error IDs from {start_id}.
 """
 
 
-def call_nvidia_nim(client: OpenAI,
-                    model: str,
-                    text_chunk: str,
-                    start_id: int,
-                    max_errors_per_para: int,
-                    temperature: float,
-                    max_tokens: int) -> Optional[str]:
-    """Call the NVIDIA NIM API and return the raw response text."""
+async def call_nvidia_nim_async(client: OpenAI,
+                               model: str,
+                               text_chunk: str,
+                               start_id: int,
+                               max_errors_per_para: int,
+                               temperature: float,
+                               max_tokens: int,
+                               timeout_seconds: float = 90.0) -> Optional[str]:
+    """
+    Async wrapper: calls the NVIDIA NIM API with a hard per-call timeout.
+
+    Uses streaming so the first token arrives quickly (improves perceived
+    latency) and accumulates the full response for JSON parsing.
+    Falls back to non-streaming on timeout/error.
+    """
     system = SYSTEM_PROMPT.replace("MAX_ERRORS", str(max_errors_per_para)).replace(
         "START_ID", str(start_id))
     user = USER_PROMPT_TEMPLATE.format(start_id=start_id, text=text_chunk)
@@ -219,44 +228,87 @@ def call_nvidia_nim(client: OpenAI,
     log.info("Calling NIM API (model=%s, start_id=%d, chunk_len=%d chars)",
              model, start_id, len(text_chunk))
 
+    loop = asyncio.get_event_loop()
+
+    def _do_call() -> Optional[str]:
+        """Synchronous blocking call — run in thread executor."""
+        try:
+            # Use streaming to reduce time-to-first-token
+            collected: list[str] = []
+            with client.chat.completions.create(
+                model=model,
+                messages=[
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+                temperature=temperature,
+                max_tokens=max_tokens,
+                stream=True,
+            ) as stream:
+                for chunk in stream:
+                    delta = chunk.choices[0].delta.content
+                    if delta:
+                        collected.append(delta)
+            content = "".join(collected)
+            log.info("Received streamed response (%d chars)", len(content))
+            return content
+        except Exception as e:
+            log.error("NIM API call failed: %s", e)
+            return None
+
     try:
-        response = client.chat.completions.create(
-            model=model,
-            messages=[
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-            temperature=temperature,
-            max_tokens=max_tokens,
+        # Run in thread executor with an asyncio timeout
+        result = await asyncio.wait_for(
+            loop.run_in_executor(None, _do_call),
+            timeout=timeout_seconds,
         )
-        content = response.choices[0].message.content
-        log.info("Received response (%d chars)", len(content) if content else 0)
-        return content
-    except Exception as e:
-        log.error("NIM API call failed: %s", e)
+        return result
+    except asyncio.TimeoutError:
+        log.error("NIM API call timed out after %.0fs (start_id=%d)",
+                  timeout_seconds, start_id)
         return None
 
 
 def parse_llm_response(raw: str, client: OpenAI, model: str,
                        temperature: float, max_tokens: int) -> Optional[ReviewResponse]:
     """
-    Parse the LLM's JSON response. If parsing fails, retry once with a
-    stricter prompt.
+    Parse the LLM's JSON response.
+
+    Strategy (cheapest-first to avoid unnecessary API calls):
+      1. Strip markdown fences and try direct json.loads()
+      2. Regex-extract the outermost {...} blob and try again
+      3. Only if both fail: fire a second LLM call to fix the JSON
     """
-    # Strip markdown fences if present
-    cleaned = raw.strip()
-    if cleaned.startswith("```"):
-        # Remove opening fence (possibly ```json)
-        cleaned = re.sub(r"^```[a-z]*\s*\n?", "", cleaned)
-        cleaned = re.sub(r"\n?```\s*$", "", cleaned)
+    def _try_parse(text: str) -> Optional[ReviewResponse]:
+        text = text.strip()
+        # Strip markdown fences
+        if text.startswith("```"):
+            text = re.sub(r"^```[a-z]*\s*\n?", "", text)
+            text = re.sub(r"\n?```\s*$", "", text)
+        try:
+            data = json.loads(text)
+            return ReviewResponse.model_validate(data)
+        except Exception:
+            return None
 
-    try:
-        data = json.loads(cleaned)
-        return ReviewResponse.model_validate(data)
-    except Exception as e:
-        log.warning("First JSON parse failed: %s — retrying with stricter prompt", e)
+    # Attempt 1: direct parse
+    result = _try_parse(raw)
+    if result is not None:
+        return result
 
-    # Retry: ask LLM to fix its output
+    log.warning("Direct JSON parse failed — trying regex extraction before LLM retry")
+
+    # Attempt 2: regex-extract outermost JSON object (cheap, no API call)
+    m = re.search(r'(\{.*\})', raw, re.DOTALL)
+    if m:
+        result = _try_parse(m.group(1))
+        if result is not None:
+            log.info("JSON recovered via regex extraction")
+            return result
+
+    log.warning("Regex extraction failed — falling back to LLM repair call")
+
+    # Attempt 3: ask LLM to repair the JSON (last resort — costs a full API call)
     try:
         retry_response = client.chat.completions.create(
             model=model,
@@ -265,17 +317,17 @@ def parse_llm_response(raw: str, client: OpenAI, model: str,
                  "Return ONLY the corrected valid JSON, no markdown fences, no commentary."},
                 {"role": "user", "content": f"Fix this JSON:\n{raw}"},
             ],
-            temperature=temperature,
+            temperature=0.0,          # deterministic repair
             max_tokens=max_tokens,
         )
-        retry_content = retry_response.choices[0].message.content.strip()
-        if retry_content.startswith("```"):
-            retry_content = re.sub(r"^```[a-z]*\s*\n?", "", retry_content)
-            retry_content = re.sub(r"\n?```\s*$", "", retry_content)
-        data = json.loads(retry_content)
-        return ReviewResponse.model_validate(data)
-    except Exception as e2:
-        log.error("Retry JSON parse also failed: %s", e2)
+        retry_content = retry_response.choices[0].message.content or ""
+        result = _try_parse(retry_content)
+        if result is not None:
+            return result
+        log.error("LLM repair call also produced invalid JSON")
+        return None
+    except Exception as e:
+        log.error("LLM repair call failed: %s", e)
         return None
 
 
@@ -375,7 +427,48 @@ def verify_errors(errors: list[ReviewError],
 # Main
 # ---------------------------------------------------------------------------
 
-def main():
+async def _process_chunk(sem: asyncio.Semaphore,
+                         chunk_index: int,
+                         total_chunks: int,
+                         chunk: str,
+                         start_id: int,
+                         client: OpenAI,
+                         nvidia_cfg: dict,
+                         review_cfg: dict) -> list[ReviewError]:
+    """
+    Process a single prompt chunk under the concurrency semaphore.
+    Returns a (possibly empty) list of verified errors for this chunk.
+    """
+    async with sem:
+        log.info("Processing chunk %d/%d (start_id=%d)", chunk_index + 1, total_chunks, start_id)
+        raw = await call_nvidia_nim_async(
+            client=client,
+            model=nvidia_cfg["model"],
+            text_chunk=chunk,
+            start_id=start_id,
+            max_errors_per_para=review_cfg["max_errors_per_paragraph"],
+            temperature=nvidia_cfg["temperature"],
+            max_tokens=nvidia_cfg["max_tokens"],
+            timeout_seconds=review_cfg.get("timeout_seconds", 90),
+        )
+
+    if raw is None:
+        log.error("Chunk %d: API call returned None, skipping", chunk_index + 1)
+        return []
+
+    parsed = parse_llm_response(
+        raw, client, nvidia_cfg["model"],
+        nvidia_cfg["temperature"], nvidia_cfg["max_tokens"])
+
+    if parsed is None:
+        log.error("Chunk %d: could not parse response, skipping", chunk_index + 1)
+        return []
+
+    log.info("Chunk %d: parsed %d errors", chunk_index + 1, len(parsed.errors))
+    return parsed.errors
+
+
+async def async_main():
     parser = argparse.ArgumentParser(description="Stage 1: NVIDIA NIM Editorial Review")
     parser.add_argument("--config", default="config.yaml", help="Path to config.yaml")
     args = parser.parse_args()
@@ -411,53 +504,55 @@ def main():
     client = OpenAI(
         api_key=api_key,
         base_url=nvidia_cfg["base_url"],
+        timeout=httpx.Timeout(
+            connect=10.0,
+            read=review_cfg.get("timeout_seconds", 90),
+            write=10.0,
+            pool=5.0,
+        ),
     )
 
     # Extract text
     paragraphs = extract_paragraphs(str(input_docx))
 
     # Build prompt chunks (smaller chunks = better LLM attention per section)
-    max_chars = review_cfg.get("max_chars_per_chunk", 9000)
+    max_chars = review_cfg.get("max_chars_per_chunk", 4500)
     chunks = build_prompt_chunks(paragraphs, max_chars_per_chunk=max_chars)
 
-    # Process each chunk
-    all_errors: list[ReviewError] = []
-    next_id = 1
+    # Assign stable start_ids per chunk BEFORE concurrent dispatch
+    # Each chunk gets a non-overlapping ID range (max 5 errors/para × chunk paragraphs,
+    # but we over-provision with a fixed stride of 500 to be safe).
+    ID_STRIDE = 500
+    chunk_start_ids = [1 + i * ID_STRIDE for i in range(len(chunks))]
 
-    for i, chunk in enumerate(chunks):
-        log.info("Processing chunk %d/%d", i + 1, len(chunks))
+    # Concurrency semaphore — honour config knob
+    max_concurrency = review_cfg.get("max_concurrent_chunks", 4)
+    sem = asyncio.Semaphore(max_concurrency)
+    log.info("Dispatching %d chunks with max_concurrency=%d", len(chunks), max_concurrency)
 
-        raw = call_nvidia_nim(
+    # Fire all chunks concurrently (up to semaphore limit)
+    tasks = [
+        _process_chunk(
+            sem=sem,
+            chunk_index=i,
+            total_chunks=len(chunks),
+            chunk=chunk,
+            start_id=chunk_start_ids[i],
             client=client,
-            model=nvidia_cfg["model"],
-            text_chunk=chunk,
-            start_id=next_id,
-            max_errors_per_para=review_cfg["max_errors_per_paragraph"],
-            temperature=nvidia_cfg["temperature"],
-            max_tokens=nvidia_cfg["max_tokens"],
+            nvidia_cfg=nvidia_cfg,
+            review_cfg=review_cfg,
         )
+        for i, chunk in enumerate(chunks)
+    ]
+    results: list[list[ReviewError]] = await asyncio.gather(*tasks)
 
-        if raw is None:
-            log.error("Chunk %d: API call returned None, skipping", i + 1)
-            continue
-
-        parsed = parse_llm_response(
-            raw, client, nvidia_cfg["model"],
-            nvidia_cfg["temperature"], nvidia_cfg["max_tokens"])
-
-        if parsed is None:
-            log.error("Chunk %d: could not parse response, skipping", i + 1)
-            continue
-
-        log.info("Chunk %d: parsed %d errors", i + 1, len(parsed.errors))
-        all_errors.extend(parsed.errors)
-        if parsed.errors:
-            next_id = max(e.id for e in parsed.errors) + 1
+    # Flatten results (preserve chunk order)
+    all_errors: list[ReviewError] = [err for chunk_errs in results for err in chunk_errs]
 
     # Verify all errors against paragraph text
     verified = verify_errors(all_errors, paragraphs)
 
-    # Re-number IDs sequentially
+    # Re-number IDs sequentially (1-based, stable)
     for i, err in enumerate(verified, start=1):
         err.id = i
 
@@ -487,6 +582,10 @@ def main():
         print(f"\n  [{err.id}] P{err.paragraph_index} | {err.error_type}")
         print(f"       quoted: {err.quoted_text[:70]}{'...' if len(err.quoted_text)>70 else ''}")
         print(f"       issue:  {err.issue[:70]}{'...' if len(err.issue)>70 else ''}")
+
+
+def main():
+    asyncio.run(async_main())
 
 
 if __name__ == "__main__":

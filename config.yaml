@@ -3,11 +3,13 @@ nvidia:
   base_url: "https://integrate.api.nvidia.com/v1"
   model: "meta/llama-3.3-70b-instruct"
   temperature: 0.2
-  max_tokens: 8192
+  max_tokens: 2048             # Was 8192 — 2048 is ample for ≤5 errors × 7 fields per chunk
 
 review:
   max_errors_per_paragraph: 5
-  max_chars_per_chunk: 9000   # ~3000 tokens; smaller = more thorough per-section coverage
+  max_chars_per_chunk: 4500    # Was 9000 — halved for faster TTFT and tighter LLM focus
+  max_concurrent_chunks: 4     # Process N chunks in parallel (lower to 2 on free-tier 429s)
+  timeout_seconds: 90          # Hard timeout per API call — prevents infinite hangs
   author_name: "Editorial Review"
   author_initials: "ER"
 
